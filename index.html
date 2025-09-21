@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>双 AI 对话模拟器</title>
+    <style>
+        /* CSS 变量：支持浅色和黑暗模式 */
+        :root {
+            --bg: #F5F5F5;
+            --bg-gradient: linear-gradient(135deg, #F5F5F5 0%, #E0E0E0 100%);
+            --fg: #000000;
+            --header-bg: #000000;
+            --header-fg: #FFFFFF;
+            --msg-ai1-bg: #000000;
+            --msg-ai1-fg: #FFFFFF;
+            --msg-ai2-bg: #FFFFFF;
+            --msg-ai2-fg: #000000;
+            --msg-ai2-border: #E0E0E0;
+            --input-bg: #FFFFFF;
+            --input-border: #E0E0E0;
+            --button-bg: #000000;
+            --button-fg: #FFFFFF;
+            --button-hover: #333333;
+            --disabled-bg: #E0E0E0;
+            --disabled-fg: #999999;
+            --error-bg: #FF4D4D;
+        }
+        [data-theme="dark"] {
+            --bg: #1A1A1A;
+            --bg-gradient: linear-gradient(135deg, #1A1A1A 0%, #2C2C2C 100%);
+            --fg: #FFFFFF;
+            --header-bg: #FFFFFF;
+            --header-fg: #000000;
+            --msg-ai1-bg: #333333;
+            --msg-ai1-fg: #FFFFFF;
+            --msg-ai2-bg: #2C2C2C;
+            --msg-ai2-fg: #FFFFFF;
+            --msg-ai2-border: #555555;
+            --input-bg: #2C2C2C;
+            --input-border: #555555;
+            --button-bg: #FFFFFF;
+            --button-fg: #000000;
+            --button-hover: #CCCCCC;
+            --disabled-bg: #555555;
+            --disabled-fg: #777777;
+            --error-bg: #FF4D4D;
+        }
+        /* 全局样式 */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: var(--bg-gradient); 
+            color: var(--fg); 
+            height: 100vh; 
+            display: flex; 
+            flex-direction: column; 
+            overflow: hidden; 
+            transition: all 0.3s ease; 
+        }
+        /* 禁止文本选择（排除输入框和消息内容） */
+        *:not(input, textarea, .message div) { user-select: none; }
+        .message div, input, textarea { user-select: text; }
+        /* 移除点击高亮和选中背景 */
+        *:focus { outline: none; }
+        *::selection { background: transparent; }
+        .message div::selection, input::selection, textarea::selection { background: #B3D4FC; }
+        /* 按钮移除蓝色框 */
+        .config-btn, .theme-btn, .save-btn, .send-btn, .continue-btn, .modal-btn {
+            outline: none;
+        }
+        .config-btn:focus, .theme-btn:focus, .save-btn:focus, .send-btn:focus, .continue-btn:focus, .modal-btn:focus,
+        .config-btn:active, .theme-btn:active, .save-btn:active, .send-btn:active, .continue-btn:active, .modal-btn:active,
+        .config-btn:focus-visible, .theme-btn:focus-visible, .save-btn:focus-visible, .send-btn:focus-visible, .continue-btn:focus-visible, .modal-btn:focus-visible {
+            outline: none;
+        }
+        .header { 
+            background: var(--header-bg); 
+            color: var(--header-fg); 
+            padding: 10px 20px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1); 
+        }
+        .header h1 { font-size: 18px; font-weight: 300; }
+        .config-btn, .theme-btn { 
+            background: var(--button-bg); 
+            color: var(--button-fg); 
+            border: none; 
+            padding: 8px 16px; 
+            border-radius: 20px; 
+            cursor: pointer; 
+            font-size: 12px; 
+            transition: all 0.3s ease; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1); 
+            margin-left: 10px; 
+        }
+        .config-btn:hover, .theme-btn:hover { 
+            transform: translateY(-2px); 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2); 
+            animation: pulse 0.5s ease-in-out; 
+        }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        .config-panel { 
+            position: absolute; 
+            top: 60px; 
+            left: 0; 
+            right: 0; 
+            background: var(--input-bg); 
+            border-bottom: 1px solid var(--input-border); 
+            padding: 20px; 
+            z-index: 10; 
+            display: none; 
+            animation: slideDown 0.3s ease; 
+        }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .config-panel.show { display: block; }
+        .config-section { margin-bottom: 20px; }
+        .config-section label { display: block; font-size: 14px; margin-bottom: 5px; font-weight: bold; color: var(--fg); }
+        .config-section input, .config-section textarea { 
+            width: 100%; 
+            padding: 10px; 
+            border: 1px solid var(--input-border); 
+            border-radius: 5px; 
+            font-size: 14px; 
+            background: var(--input-bg); 
+            color: var(--fg); 
+            transition: border-color 0.3s; 
+        }
+        .config-section input:focus, .config-section textarea:focus { border-color: var(--button-bg); }
+        .config-section textarea { height: 60px; resize: vertical; }
+        .save-btn { 
+            background: var(--button-bg); 
+            color: var(--button-fg); 
+            border: none; 
+            padding: 10px 20px; 
+            border-radius: 5px; 
+            cursor: pointer; 
+            float: right; 
+            transition: background 0.3s; 
+        }
+        .save-btn:hover { background: var(--button-hover); }
+        .chat-container { 
+            flex: 1; 
+            overflow-y: auto; 
+            padding: 20px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 15px; 
+            background: var(--bg); 
+            position: relative; 
+        }
+        .message { 
+            max-width: 70%; 
+            padding: 12px 16px; 
+            border-radius: 18px; 
+            animation: bounceIn 0.4s ease-out; 
+            position: relative; 
+            word-wrap: break-word; 
+        }
+        @keyframes bounceIn { 
+            0% { transform: scale(0.8) rotate(-3deg); opacity: 0; } 
+            60% { transform: scale(1.1) rotate(3deg); opacity: 0.8; } 
+            100% { transform: scale(1) rotate(0deg); opacity: 1; } 
+        }
+        .message.ai1 { 
+            align-self: flex-end; 
+            background: var(--msg-ai1-bg); 
+            color: var(--msg-ai1-fg); 
+            box-shadow: -2px 2px 10px rgba(0,0,0,0.1); 
+        }
+        .message.ai2 { 
+            align-self: flex-start; 
+            background: var(--msg-ai2-bg); 
+            color: var(--msg-ai2-fg); 
+            border: 1px solid var(--msg-ai2-border); 
+            box-shadow: 2px -2px 10px rgba(0,0,0,0.05); 
+        }
+        .message-header { font-size: 12px; font-weight: bold; margin-bottom: 4px; opacity: 0.8; }
+        .message-time { font-size: 10px; opacity: 0.6; margin-top: 4px; text-align: right; }
+        .input-area { 
+            background: var(--input-bg); 
+            padding: 20px; 
+            border-top: 1px solid var(--input-border); 
+            display: flex; 
+            gap: 10px; 
+        }
+        .input-area input { 
+            flex: 1; 
+            padding: 12px; 
+            border: 1px solid var(--input-border); 
+            border-radius: 25px; 
+            font-size: 14px; 
+            background: var(--input-bg); 
+            color: var(--fg); 
+            transition: border-color 0.3s; 
+        }
+        .input-area input:focus { border-color: var(--button-bg); }
+        .input-area input:disabled, .send-btn:disabled, .continue-btn:disabled { 
+            background: var(--disabled-bg); 
+            color: var(--disabled-fg); 
+            cursor: not-allowed; 
+        }
+        .send-btn, .continue-btn { 
+            background: var(--button-bg); 
+            color: var(--button-fg); 
+            border: none; 
+            padding: 12px 20px; 
+            border-radius: 25px; 
+            cursor: pointer; 
+            transition: all 0.3s; 
+        }
+        .send-btn:hover:not(:disabled), .continue-btn:hover:not(:disabled) { 
+            background: var(--button-hover); 
+            transform: scale(1.05); 
+        }
+        .continue-area { 
+            background: var(--input-bg); 
+            padding: 10px 20px; 
+            border-top: 1px solid var(--input-border); 
+            text-align: center; 
+            display: none; 
+        }
+        .error { 
+            position: absolute; 
+            top: 50%; 
+            left: 50%; 
+            transform: translate(-50%, -50%); 
+            background: var(--error-bg); 
+            color: #FFFFFF; 
+            padding: 15px 30px; 
+            border-radius: 10px; 
+            font-size: 14px; 
+            display: none; 
+            z-index: 15; 
+            animation: fadeInOut 0.5s; 
+        }
+        @keyframes fadeInOut { from { opacity: 0; } to { opacity: 1; } }
+        .loader { 
+            position: absolute; 
+            top: 50%; 
+            left: 50%; 
+            transform: translate(-50%, -50%); 
+            display: none; 
+            z-index: 15; 
+        }
+        .loader .dot { 
+            display: inline-block; 
+            width: 12px; 
+            height: 12px; 
+            background: var(--button-bg); 
+            border-radius: 50%; 
+            margin: 0 4px; 
+            animation: pulse 1.2s ease-in-out infinite; 
+        }
+        .loader .dot:nth-child(2) { animation-delay: 0.2s; }
+        .loader .dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes pulse { 
+            0% { transform: scale(1); } 
+            50% { transform: scale(1.5); } 
+            100% { transform: scale(1); } 
+        }
+        .modal { 
+            display: none; 
+            position: fixed; 
+            top: 0; 
+            left: 0; 
+            width: 100%; 
+            height: 100%; 
+            background: rgba(0,0,0,0.5); 
+            z-index: 20; 
+            animation: fadeIn 0.3s; 
+        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .modal.show { display: flex; align-items: center; justify-content: center; }
+        .modal-content { 
+            background: var(--input-bg); 
+            padding: 30px; 
+            border-radius: 10px; 
+            max-width: 500px; 
+            width: 90%; 
+            text-align: center; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3); 
+            animation: scaleIn 0.3s ease; 
+            color: var(--fg); 
+        }
+        @keyframes scaleIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal h3 { margin-bottom: 15px; }
+        .modal textarea { 
+            width: 100%; 
+            height: 100px; 
+            margin-bottom: 15px; 
+            padding: 10px; 
+            border: 1px solid var(--input-border); 
+            border-radius: 5px; 
+            background: var(--input-bg); 
+            color: var(--fg); 
+        }
+        .modal-buttons { display: flex; gap: 10px; justify-content: center; }
+        .modal-btn { 
+            padding: 10px 20px; 
+            border: none; 
+            border-radius: 5px; 
+            cursor: pointer; 
+            transition: all 0.3s; 
+            font-size: 14px; 
+        }
+        .accept-btn { background: var(--button-bg); color: var(--button-fg); }
+        .accept-btn:hover { background: var(--button-hover); }
+        .modify-btn { background: var(--disabled-bg); color: var(--fg); }
+        .modify-btn:hover { background: var(--button-hover); }
+        .quit-btn { background: var(--input-bg); color: var(--fg); border: 1px solid var(--input-border); }
+        .quit-btn:hover { background: var(--disabled-bg); }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>双AI对话</h1>
+        <div>
+            <button class="config-btn" onclick="togglePanel('ai-panel')">AI 个性</button>
+            <button class="config-btn" onclick="togglePanel('api-panel')">API 设置</button>
+            <button class="theme-btn" onclick="toggleTheme()">黑暗模式</button>
+        </div>
+    </div>
+
+    <!-- AI 配置面板 -->
+    <div id="ai-panel" class="config-panel">
+        <div class="config-section">
+            <label>AI1 名称</label>
+            <input type="text" id="ai1-name" value="AI1">
+        </div>
+        <div class="config-section">
+            <label>AI1 系统提示</label>
+            <textarea id="ai1-prompt">You are AI1, a rational analyst. Respond logically and concisely.</textarea>
+        </div>
+        <div class="config-section">
+            <label>AI1 温度 (0-2)</label>
+            <input type="number" id="ai1-temp" value="0.7" min="0" max="2" step="0.1">
+        </div>
+        <div class="config-section">
+            <label>AI1 最大 Tokens</label>
+            <input type="number" id="ai1-max-tokens" value="500" min="1">
+        </div>
+        <div class="config-section">
+            <label>AI2 名称</label>
+            <input type="text" id="ai2-name" value="AI2">
+        </div>
+        <div class="config-section">
+            <label>AI2 系统提示</label>
+            <textarea id="ai2-prompt">You are AI2, a creative thinker. Respond imaginatively and with flair.</textarea>
+        </div>
+        <div class="config-section">
+            <label>AI2 温度 (0-2)</label>
+            <input type="number" id="ai2-temp" value="0.7" min="0" max="2" step="0.1">
+        </div>
+        <div class="config-section">
+            <label>AI2 最大 Tokens</label>
+            <input type="number" id="ai2-max-tokens" value="500" min="1">
+        </div>
+        <button class="save-btn" onclick="saveConfig('ai')">保存 AI 配置</button>
+    </div>
+
+    <!-- API 配置面板 -->
+    <div id="api-panel" class="config-panel">
+        <div class="config-section">
+            <label>API Endpoint</label>
+            <input type="text" id="api-endpoint" value="https://api.siliconflow.cn/v1/chat/completions">
+        </div>
+        <div class="config-section">
+            <label>API Key</label>
+            <input type="password" id="api-key" value="sk-……">
+        </div>
+        <div class="config-section">
+            <label>模型</label>
+            <input type="text" id="model" value="deepseek-ai/DeepSeek-V3">
+        </div>
+        <button class="save-btn" onclick="saveConfig('api')">保存 API 配置</button>
+    </div>
+
+    <div class="chat-container" id="chat-container">
+        <div class="loader" id="loader">
+            <span class="dot"></span>
+            <span class="dot"></span>
+            <span class="dot"></span>
+        </div>
+        <div class="error" id="error-msg"></div>
+    </div>
+
+    <div class="input-area">
+        <input type="text" id="message-input" placeholder="输入初始消息 (AI1 -> AI2)..." onkeypress="handleKeyPress(event)">
+        <button class="send-btn" id="send-btn" onclick="sendInitialMessage()">发送</button>
+    </div>
+
+    <div class="continue-area" id="continue-area">
+        <button class="continue-btn" id="continue-btn" onclick="continueReview()">继续审核</button>
+    </div>
+
+    <!-- 审核模态框 -->
+    <div id="review-modal" class="modal">
+        <div class="modal-content">
+            <h3 id="modal-title"></h3>
+            <textarea id="review-text" readonly></textarea>
+            <div class="modal-buttons">
+                <button class="modal-btn accept-btn" onclick="acceptResponse()">接受</button>
+                <button class="modal-btn modify-btn" onclick="enableEdit()">修改</button>
+                <button class="modal-btn quit-btn" onclick="quitDialog()">退出</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 主题切换
+        function toggleTheme() {
+            const body = document.body;
+            const currentTheme = body.dataset.theme || 'light';
+            body.dataset.theme = currentTheme === 'light' ? 'dark' : 'light';
+            localStorage.setItem('theme', body.dataset.theme);
+            document.querySelector('.theme-btn').textContent = body.dataset.theme === 'light' ? '黑暗模式' : '浅色模式';
+        }
+        // 加载主题
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.body.dataset.theme = savedTheme;
+        document.querySelector('.theme-btn').textContent = savedTheme === 'light' ? '黑暗模式' : '浅色模式';
+
+        // 配置加载/保存
+        function loadConfig() {
+            const config = JSON.parse(localStorage.getItem('dualAiConfig') || '{}');
+            ['ai1-name', 'ai1-prompt', 'ai1-temp', 'ai1-max-tokens', 'ai2-name', 'ai2-prompt', 'ai2-temp', 'ai2-max-tokens', 
+             'api-endpoint', 'api-key', 'model'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = config[id] || el.value;
+            });
+        }
+        function saveConfig(type) {
+            const config = {};
+            if (type === 'ai' || type === 'all') {
+                ['ai1-name', 'ai1-prompt', 'ai1-temp', 'ai1-max-tokens', 'ai2-name', 'ai2-prompt', 'ai2-temp', 'ai2-max-tokens'].forEach(id => {
+                    config[id] = document.getElementById(id).value;
+                });
+            }
+            if (type === 'api' || type === 'all') {
+                ['api-endpoint', 'api-key', 'model'].forEach(id => {
+                    config[id] = document.getElementById(id).value;
+                });
+            }
+            localStorage.setItem('dualAiConfig', JSON.stringify({ ...JSON.parse(localStorage.getItem('dualAiConfig') || '{}'), ...config }));
+            alert('配置已保存！');
+            togglePanel(type + '-panel');
+        }
+        loadConfig();
+
+        // 面板切换（互斥）
+        function togglePanel(panelId) {
+            const panels = ['ai-panel', 'api-panel'];
+            panels.forEach(id => {
+                const panel = document.getElementById(id);
+                if (id === panelId) panel.classList.toggle('show');
+                else panel.classList.remove('show');
+            });
+        }
+
+        // 聊天逻辑
+        let ai1History = [], ai2History = [], currentTurn = 'AI2', currentMessage = '';
+        let pendingResponse = null; // 保存未确认的响应
+        const chatContainer = document.getElementById('chat-container');
+        const loader = document.getElementById('loader');
+        const errorMsg = document.getElementById('error-msg');
+        const continueArea = document.getElementById('continue-area');
+
+        function addMessage(content, sender, isInitial = false) {
+            const div = document.createElement('div');
+            div.className = `message ${sender === document.getElementById('ai1-name').value ? 'ai1' : 'ai2'}`;
+            div.innerHTML = `
+                <div class="message-header">${sender}</div>
+                <div>${content}</div>
+                <div class="message-time">${new Date().toLocaleTimeString()}</div>
+            `;
+            chatContainer.appendChild(div);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            if (isInitial) currentMessage = content;
+        }
+
+        async function callApi(messages, systemPrompt, temp, maxTokens) {
+            loader.style.display = 'flex';
+            const config = { endpoint: document.getElementById('api-endpoint').value, key: document.getElementById('api-key').value, model: document.getElementById('model').value };
+            const payload = {
+                model: config.model,
+                messages: [{ role: 'system', content: systemPrompt }, ...messages],
+                temperature: parseFloat(temp),
+                max_tokens: parseInt(maxTokens),
+                stream: false
+            };
+            try {
+                const response = await fetch(config.endpoint, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${config.key}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) throw new Error(`API 错误: ${response.status} ${response.statusText}`);
+                const data = await response.json();
+                loader.style.display = 'none';
+                return data.choices[0].message.content.trim();
+            } catch (e) {
+                console.error(e);
+                loader.style.display = 'none';
+                showError('API 调用失败: ' + e.message);
+                return null;
+            }
+        }
+
+        async function generateResponse(aiName, history, prompt, temp, maxTokens, isAi1) {
+            const response = await callApi(history, prompt, temp, maxTokens);
+            if (!response) return;
+            // 保存未确认响应
+            pendingResponse = { aiName, response, history, prompt, temp, maxTokens, isAi1 };
+            continueArea.style.display = 'block';
+            showReviewModal(aiName, response, (final) => {
+                if (final === null) return; // 用户退出，保留 pendingResponse
+                continueArea.style.display = 'none';
+                pendingResponse = null;
+                // 添加到当前 AI 的历史（作为 assistant）
+                history.push({ role: 'assistant', content: final });
+                addMessage(final, aiName);
+                // 将消息添加到对方 AI 的历史（作为 user）
+                if (isAi1) {
+                    ai2History.push({ role: 'user', content: final });
+                    currentTurn = 'AI2';
+                    setTimeout(() => generateResponse(
+                        document.getElementById('ai2-name').value, 
+                        ai2History, 
+                        document.getElementById('ai2-prompt').value, 
+                        document.getElementById('ai2-temp').value, 
+                        document.getElementById('ai2-max-tokens').value, 
+                        false
+                    ), 1000);
+                } else {
+                    ai1History.push({ role: 'user', content: final });
+                    currentTurn = 'AI1';
+                    setTimeout(() => generateResponse(
+                        document.getElementById('ai1-name').value, 
+                        ai1History, 
+                        document.getElementById('ai1-prompt').value, 
+                        document.getElementById('ai1-temp').value, 
+                        document.getElementById('ai1-max-tokens').value, 
+                        true
+                    ), 1000);
+                }
+            });
+        }
+
+        // 继续审核
+        function continueReview() {
+            if (!pendingResponse) return;
+            const { aiName, response, history, prompt, temp, maxTokens, isAi1 } = pendingResponse;
+            showReviewModal(aiName, response, (final) => {
+                if (final === null) return; // 再次退出，保留 pendingResponse
+                continueArea.style.display = 'none';
+                pendingResponse = null;
+                history.push({ role: 'assistant', content: final });
+                addMessage(final, aiName);
+                if (isAi1) {
+                    ai2History.push({ role: 'user', content: final });
+                    currentTurn = 'AI2';
+                    setTimeout(() => generateResponse(
+                        document.getElementById('ai2-name').value, 
+                        ai2History, 
+                        document.getElementById('ai2-prompt').value, 
+                        document.getElementById('ai2-temp').value, 
+                        document.getElementById('ai2-max-tokens').value, 
+                        false
+                    ), 1000);
+                } else {
+                    ai1History.push({ role: 'user', content: final });
+                    currentTurn = 'AI1';
+                    setTimeout(() => generateResponse(
+                        document.getElementById('ai1-name').value, 
+                        ai1History, 
+                        document.getElementById('ai1-prompt').value, 
+                        document.getElementById('ai1-temp').value, 
+                        document.getElementById('ai1-max-tokens').value, 
+                        true
+                    ), 1000);
+                }
+            });
+        }
+
+        // 发送初始消息
+        function sendInitialMessage() {
+            const input = document.getElementById('message-input');
+            const btn = document.getElementById('send-btn');
+            const msg = input.value.trim();
+            if (!msg) return;
+            addMessage(msg, document.getElementById('ai1-name').value, true);
+            input.disabled = true;
+            btn.disabled = true;
+            ai2History.push({ role: 'user', content: msg });
+            setTimeout(() => generateResponse(
+                document.getElementById('ai2-name').value, 
+                ai2History, 
+                document.getElementById('ai2-prompt').value, 
+                document.getElementById('ai2-temp').value, 
+                document.getElementById('ai2-max-tokens').value, 
+                false
+            ), 500);
+        }
+        function handleKeyPress(e) { if (e.key === 'Enter' && !document.getElementById('message-input').disabled) sendInitialMessage(); }
+
+        // 审核模态
+        let reviewCallback;
+        function showReviewModal(aiName, response, callback) {
+            document.getElementById('modal-title').textContent = `${aiName} 的拟定响应`;
+            document.getElementById('review-text').value = response;
+            reviewCallback = callback;
+            document.getElementById('review-modal').classList.add('show');
+        }
+        function acceptResponse() {
+            const final = document.getElementById('review-text').value.trim();
+            document.getElementById('review-modal').classList.remove('show');
+            reviewCallback(final);
+        }
+        function enableEdit() {
+            const ta = document.getElementById('review-text');
+            ta.readOnly = false;
+            ta.focus();
+        }
+        function quitDialog() {
+            document.getElementById('review-modal').classList.remove('show');
+            reviewCallback(null); // 不清空 pendingResponse
+        }
+        function showError(msg) {
+            errorMsg.textContent = msg;
+            errorMsg.style.display = 'block';
+            setTimeout(() => errorMsg.style.display = 'none', 3000);
+        }
+
+        // 点击模态外部关闭
+        document.getElementById('review-modal').addEventListener('click', (e) => {
+            if (e.target.classList.contains('modal')) quitDialog();
+        });
+    </script>
+</body>
+</html>
